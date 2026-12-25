@@ -418,7 +418,7 @@ const JobTemplatePage: React.FC<TemplateSelectorProps> = ({ onUseTemplate }) => 
             />
             </main>
 
-            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper/95 px-3 pb-3 pt-2 backdrop-blur-sm lg:hidden">
+            <aside aria-label="Selected template" className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper/95 px-3 pb-3 pt-2 backdrop-blur-sm lg:hidden">
                 <div className="mx-auto max-w-xl">
                     <p className="mb-2 truncate text-xs text-muted">
                         Template: <span className="font-semibold text-ink">{selectedTemplate?.name}</span>
@@ -434,7 +434,7 @@ const JobTemplatePage: React.FC<TemplateSelectorProps> = ({ onUseTemplate }) => 
                         <Button className="w-full" onClick={useSelected}>Use this template</Button>
                     )}
                 </div>
-            </div>
+            </aside>
             {/* Room for the fixed mobile "Use template" bar so it never covers the footer. */}
             <div className="pb-28 lg:pb-0">
                 <SiteFooter />
