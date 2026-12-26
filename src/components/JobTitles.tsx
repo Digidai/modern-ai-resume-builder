@@ -133,7 +133,7 @@ const JobTitles: React.FC = () => {
                             '@type': 'ListItem',
                             position: index + 1,
                             name: title,
-                            url: `${siteUrl}/resume_tmpl/${slugifyJobTitle(title)}`,
+                            url: `${siteUrl}/resume_tmpl/${slugifyJobTitle(title)}/`,
                         })),
                     },
                 },

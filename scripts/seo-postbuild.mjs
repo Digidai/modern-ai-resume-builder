@@ -1569,8 +1569,10 @@ const main = async () => {
     .map((title) => {
       const legacySlug = encodeURIComponent(String(title).replace(/\s+/g, '-'));
       const from = `/resume_tmpl/${legacySlug}`;
-      const to = `/resume_tmpl/${slugifyJobTitle(title)}`;
-      if (from === to) return null;
+      const slug = slugifyJobTitle(title);
+      if (legacySlug === slug) return null;
+      // Straight to the page's URL, which ends in a slash; without it the visitor is redirected twice.
+      const to = `/resume_tmpl/${slug}/`;
       return `${from} ${to} 301`;
     })
     .filter(Boolean);
