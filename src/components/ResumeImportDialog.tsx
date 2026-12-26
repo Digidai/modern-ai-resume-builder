@@ -65,7 +65,10 @@ type Phase =
   | { name: 'input'; error: string }
   | { name: 'reading'; file: string }
   | { name: 'converting'; latex: boolean; expected: number; progress: Progress }
-  | { name: 'review'; result: ResumeData; missing: number; from: ResumeSource };
+  | Review;
+
+/** `note` says why the result is still the earlier one after Convert again. */
+type Review = { name: 'review'; result: ResumeData; missing: number; from: ResumeSource; note?: string };
 
 const INPUT: Phase = { name: 'input', error: '' };
 const inputError = (error: string): Phase => ({ name: 'input', error });
@@ -134,12 +137,15 @@ export const ResumeImportDialog: React.FC<{
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const convert = async ({ kind, text }: ResumeSource) => {
+  /** `earlier` is the result Convert again started from; it stays unless the new one is at least as complete. */
+  const convert = async ({ kind, text }: ResumeSource, earlier?: Review) => {
+    const fail = (message: string) =>
+      setPhase(earlier ? { ...earlier, note: `Converting again failed, so this is the earlier result. ${message}` } : inputError(message));
     const isLatex = kind === 'latex';
     const prepared = isLatex ? prepareLatexSource(text) : tidyResumeText(text);
     const problem = isLatex ? latexSourceProblem(prepared) : !prepared ? 'empty' : prepared.length > MAX_LATEX_SOURCE_CHARS ? 'too-long' : null;
     if (problem) {
-      setPhase(inputError(PROBLEMS[problem]));
+      fail(PROBLEMS[problem]);
       return;
     }
     // The JSON reply comes out at roughly 60% of the trimmed LaTeX, and a bit longer than plain text.
@@ -172,7 +178,12 @@ export const ResumeImportDialog: React.FC<{
       }, conversion.signal);
       const parsed = resumeFromParsedLatex(reply, current);
       if (!parsed) {
-        setPhase(inputError(isLatex ? "Couldn't find resume content in that LaTeX. Check it is the main .tex file and try again." : "Couldn't find resume content in that text. Check it is your resume and try again."));
+        fail(isLatex ? "Couldn't find resume content in that LaTeX. Check it is the main .tex file and try again." : "Couldn't find resume content in that text. Check it is your resume and try again.");
+        return;
+      }
+      const missing = missingDatedEntries(prepared, parsed);
+      if (earlier && missing > earlier.missing) {
+        setPhase({ ...earlier, note: 'Converting again found fewer entries, so this is the earlier result.' });
         return;
       }
       // Academic sections only show in academic templates; switch to Scholar rather than hide them.
@@ -180,16 +191,16 @@ export const ResumeImportDialog: React.FC<{
       setPhase({
         name: 'review',
         result: academic && !getTemplateById(current.templateId)?.publications ? { ...parsed, templateId: 'scholar' } : parsed,
-        missing: missingDatedEntries(prepared, parsed),
+        missing,
         from: { kind, text },
       });
     } catch (err) {
-      // Cancelled: back to the input with the text kept, and nothing to report.
+      // Cancelled: back to where it started, with the text or earlier result kept and nothing to report.
       if (conversion.signal.aborted) {
-        setPhase(INPUT);
+        setPhase(earlier ?? INPUT);
         return;
       }
-      setPhase(inputError(err instanceof AiError ? err.message : 'Conversion failed. Please try again.'));
+      fail(err instanceof AiError ? err.message : 'Conversion failed. Please try again.');
     } finally {
       window.clearTimeout(readingTimer);
       if (conversionRef.current === conversion) conversionRef.current = null;
@@ -262,7 +273,7 @@ export const ResumeImportDialog: React.FC<{
         </div>
 
         {!result ? (
-          <div className="space-y-4 overflow-y-auto px-5 py-4">
+          <div key="input" className="space-y-4 overflow-y-auto px-5 py-4">
             <div
               data-testid="resume-import-drop"
               onDragOver={(event) => {
@@ -322,11 +333,13 @@ export const ResumeImportDialog: React.FC<{
             )}
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 gap-5 overflow-hidden px-5 py-4 md:grid-cols-[minmax(0,1fr)_17rem]">
-            <div className="custom-scrollbar min-h-0 overflow-y-auto rounded-lg bg-tint p-4" data-testid="resume-import-preview">
+          // Small screens scroll as one; side by side, each column scrolls, so the buttons are always reachable.
+          // The keys keep this step from inheriting how far the input step was scrolled.
+          <div key="review" className="grid min-h-0 flex-1 gap-5 overflow-y-auto px-5 py-4 md:grid-cols-[minmax(0,1fr)_17rem] md:overflow-hidden">
+            <div className="custom-scrollbar min-h-44 overflow-y-auto md:min-h-0 rounded-lg bg-tint p-4" data-testid="resume-import-preview">
               <ScaledResumePreview data={imported ?? result} mode="page" view="pages" />
             </div>
-            <div className="flex flex-col gap-3 text-sm">
+            <div className="flex flex-col gap-3 text-sm md:-m-1 md:min-h-0 md:overflow-y-auto md:p-1">
               <p className="font-medium">{result.fullName || 'Unnamed resume'}</p>
               <p className="text-muted">{describe(result) || 'No sections found.'}</p>
               {photo && (
@@ -348,7 +361,8 @@ export const ResumeImportDialog: React.FC<{
                   <p>
                     Your file has {missing} more dated {missing === 1 ? 'entry' : 'entries'} than the import found: AI sometimes skips a job or degree. Compare with your file, or convert it again.
                   </p>
-                  <Button variant="secondary" size="sm" onClick={() => void convert(phase.from)}>
+                  {phase.note && <p>{phase.note}</p>}
+                  <Button variant="secondary" size="sm" onClick={() => void convert(phase.from, { ...phase, note: undefined })}>
                     Convert again
                   </Button>
                 </div>
