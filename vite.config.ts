@@ -17,7 +17,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   build: {
     // Pin a single SPA entry to avoid accidentally treating generated dist HTML files as build inputs.
     rollupOptions: {
-      input: path.resolve(__dirname, 'index.html'),
+      input: path.resolve(import.meta.dirname, 'index.html'),
     },
     // Dist can contain thousands of generated static role pages; full deletion is extremely slow.
     emptyOutDir: false,
@@ -29,7 +29,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
 }));
